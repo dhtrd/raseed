@@ -98,18 +98,42 @@ function entriesOf(supplierId: string, ...extra: QueryConstraint[]) {
 }
 
 /**
- * مجموع حقل واحد لكل طلب: الخادم يحسب sum() من فهرس يضم الحقل المجموع، وجمع حقلين في طلب واحد
- * يحتاج فهرساً يضمهما معاً (خلل الإنتاج 2026-10-11). طلبان متوازيان يطابق كلٌّ منهما فهرسه
- * (supplierId، deleted، date، debit) و(… credit)، والتكلفة قراءة لكل ألف حركة لكل طلب.
+ * المدين والدائن في طلب تجميع واحد، ويخدمه فهرس (supplierId، deleted، date، debit، credit).
+ * جمع حقلين في طلب واحد كسر الإنتاج مرة لغياب هذا الفهرس (2026-10-11). لذلك، إن رفض الخادم الطلب
+ * لفهرس ناقص (failed-precondition)، يُسجَّل الخطأ ظاهراً في وحدة التحكم ويعود الحساب إلى طلبين منفصلين
+ * يطابق كلٌّ منهما فهرسه القديم، فتبقى الأرقام نفسها. أي خطأ آخر يُرمى كما هو.
  */
+let combinedOk = true;
+
 async function sumOf(q: ReturnType<typeof entriesOf>, field: "debit" | "credit"): Promise<number> {
   const s = await getAggregateFromServer(q, { v: sum(field) });
   return s.data().v ?? 0;
 }
 
-async function sums(q: ReturnType<typeof entriesOf>): Promise<{ debit: number; credit: number }> {
+async function separateSums(q: ReturnType<typeof entriesOf>): Promise<{ debit: number; credit: number }> {
   const [debit, credit] = await Promise.all([sumOf(q, "debit"), sumOf(q, "credit")]);
   return { debit, credit };
+}
+
+async function sums(q: ReturnType<typeof entriesOf>): Promise<{ debit: number; credit: number }> {
+  if (!combinedOk) return separateSums(q);
+  try {
+    const s = await getAggregateFromServer(q, { debit: sum("debit"), credit: sum("credit") });
+    const d = s.data();
+    return { debit: d.debit ?? 0, credit: d.credit ?? 0 };
+  } catch (e) {
+    if ((e as { code?: string }).code !== "failed-precondition") throw e;
+    if (combinedOk) {
+      combinedOk = false;
+      console.error("رصيد: فهرس المدين والدائن غير جاهز؛ رجوع إلى طلبين لكل فترة.", e);
+    }
+    return separateSums(q);
+  }
+}
+
+/** للاختبارات فقط: يعيد محاولة الطلب الموحَّد. */
+export function resetCombinedSumsForTest(): void {
+  combinedOk = true;
 }
 
 /** رصيد مورد لفترة: السابق (قبل البداية) ومدين ودائن الفترة والنهائي. */
