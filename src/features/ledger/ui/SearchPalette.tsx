@@ -5,8 +5,19 @@ import { formatDate } from "../../../shared/fields/core/date";
 import { Icon } from "../../../shared/ui/Icon";
 import type { UserProfile } from "../../users/core/users";
 import { formatMoney, kindLabel } from "../core/ledger";
-import { haystackOf, highlight, search, type SearchEntry, type SupplierLite } from "../core/search";
-import { loadSearchEntries } from "../data/searchRepo";
+import {
+  emptyWhileLoading,
+  groupDone,
+  groupKeyOf,
+  groupLabel,
+  haystackOf,
+  highlight,
+  pendingLabel,
+  search,
+  type SearchEntry,
+  type SupplierLite,
+} from "../core/search";
+import { loadSearchEntries, type SearchProgress } from "../data/searchRepo";
 import { readError, useVisibleSuppliers } from "./useLedgerData";
 import s from "./SearchPalette.module.css";
 
@@ -37,6 +48,8 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
   const [active, setActive] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[]>([]);
   const [load, setLoad] = useState<Load>({ status: "idle" });
+  // تقدّم أول تحميل على أجزاء (الخيار ب، docs/PERF_AUDIT.md القسم 10)
+  const [prog, setProg] = useState<Omit<SearchProgress, "entries"> | null>(null);
   const suppliers = useVisibleSuppliers(profile);
   const input = useRef<HTMLInputElement>(null);
 
@@ -63,10 +76,15 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    loadSearchEntries(profile)
+    loadSearchEntries(profile, (p) => {
+      if (!alive) return;
+      setEntries(p.entries);
+      setProg({ loaded: p.loaded, total: p.total, oldest: p.oldest });
+    })
       .then((r) => {
         if (!alive) return;
         setEntries(r.entries);
+        setProg(null);
         setLoad({ status: "ready", at: Date.now() });
       })
       .catch((e: unknown) => {
@@ -97,6 +115,19 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
     ...res.entries.map((e) => ({ kind: "ent" as const, id: `ent-${e.id}`, e })),
   ];
   const act = Math.min(active, Math.max(0, items.length - 1));
+  // ترويسة مجموعة (سنة/بلا تاريخ/المحذوفة) قبل أول حركة منها؛ النتائج مرتبة بالمجموعات أصلاً
+  const headerAt = (i: number): GroupHeader | null => {
+    const it = items[i];
+    if (it?.kind !== "ent") return null;
+    const prev = items[i - 1];
+    const key = groupKeyOf(it.e);
+    if (prev?.kind === "ent" && groupKeyOf(prev.e) === key) return null;
+    return { label: groupLabel(key), count: res.groups.get(key) ?? 0, done: groupDone(key, oldest) };
+  };
+  const newestDate = useMemo(
+    () => entries.reduce<string | null>((m, e) => (e.date && (!m || e.date > m) ? e.date : m), null),
+    [entries],
+  );
 
   const close = () => {
     setOpen(false);
@@ -125,16 +156,26 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
     document.getElementById(`sr-${items[act]?.id ?? ""}`)?.scrollIntoView({ block: "nearest" });
   });
 
+  // أثناء التحميل على أجزاء: أقدم تاريخ وصل (null = لا تحميل جارٍ)
+  const oldest = load.status !== "ready" && load.status !== "error" && prog ? prog.oldest : null;
+  const progress =
+    oldest !== null && prog
+      ? `بُحث في ${prog.loaded.toLocaleString("en-US")} من ${prog.total.toLocaleString("en-US")} حركة`
+      : "";
   const status =
     load.status === "error"
       ? load.message
       : load.status !== "ready" && !entries.length
         ? "جارٍ تحميل البيانات للبحث… (مرة واحدة في الجلسة)"
-        : dq.trim()
-          ? `${res.suppliers.length} مورد · ${res.total.toLocaleString("en-US")} حركة${
-              res.total > res.entries.length ? ` (أول ${res.entries.length}؛ أضف كلمة لتضييق البحث)` : ""
-            }`
-          : "اكتب اسم مورد أو رقماً مرجعياً أو سنداً أو بياناً أو مبلغاً.";
+        : progress
+          ? dq.trim()
+            ? `${progress} · ${res.total.toLocaleString("en-US")} نتيجة حتى الآن`
+            : `${progress}…`
+          : dq.trim()
+            ? `${res.suppliers.length} مورد · ${res.total.toLocaleString("en-US")} حركة${
+                res.total > res.entries.length ? ` (أول ${res.entries.length}؛ أضف كلمة لتضييق البحث)` : ""
+              }`
+            : "اكتب اسم مورد أو رقماً مرجعياً أو سنداً أو بياناً أو مبلغاً.";
 
   return (
     <>
@@ -188,6 +229,13 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
                 enterKeyHint="search"
               />
             </label>
+            {oldest !== null && prog ? (
+              <div className={s.bar} aria-hidden="true">
+                <span
+                  style={{ inlineSize: `${Math.min(100, (prog.loaded / Math.max(1, prog.total)) * 100)}%` }}
+                />
+              </div>
+            ) : null}
             <p
               className={`${s.status} ${load.status === "error" ? s.err : ""}`}
               role="status"
@@ -228,13 +276,19 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
                     supplier={nameOf.get(it.e.supplierId) ?? ""}
                     q={dq}
                     id={`sr-${it.id}`}
-                    first={i === res.suppliers.length}
+                    header={headerAt(i)}
                     active={i === act}
                     onHover={() => setActive(i)}
                     onPick={() => pick(i)}
                   />
                 ),
               )}
+              {dq.trim() && oldest !== null && res.entries.length ? (
+                <p className={s.pending}>{pendingLabel(oldest)} · جارٍ التحميل</p>
+              ) : null}
+              {dq.trim() && !items.length && oldest !== null ? (
+                <p className={s.empty}>{emptyWhileLoading(oldest, newestDate)}</p>
+              ) : null}
               {dq.trim() && load.status === "ready" && !items.length ? (
                 <p className={s.empty}>لا نتائج لـ«{dq}».</p>
               ) : null}
@@ -257,12 +311,18 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
   );
 }
 
+interface GroupHeader {
+  label: string;
+  count: number;
+  done: boolean;
+}
+
 function ResultRow(p: {
   e: SearchEntry;
   supplier: string;
   q: string;
   id: string;
-  first: boolean;
+  header: GroupHeader | null;
   active: boolean;
   onHover: () => void;
   onPick: () => void;
@@ -273,7 +333,14 @@ function ResultRow(p: {
   const text = e.kind === "note" ? e.note : e.details;
   return (
     <>
-      {p.first ? <p className={s.group}>الحركات</p> : null}
+      {p.header ? (
+        <p className={`${s.group} ${s.year}`}>
+          <span>
+            {p.header.label} · <span className="num">{p.header.count.toLocaleString("en-US")}</span> نتيجة
+          </span>
+          <span className={p.header.done ? s.done : s.wait}>{p.header.done ? "✓ مكتملة" : "جارٍ…"}</span>
+        </p>
+      ) : null}
       <div
         id={p.id}
         role="option"

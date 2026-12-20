@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { parseEntry } from "./ledger";
-import { haystackOf, highlight, normalize, search, type SearchEntry } from "./search";
+import {
+  DELETED,
+  emptyWhileLoading,
+  groupDone,
+  groupKeyOf,
+  groupLabel,
+  haystackOf,
+  highlight,
+  NO_DATE,
+  normalize,
+  pendingLabel,
+  search,
+  type SearchEntry,
+} from "./search";
 
 const ent = (id: string, d: Record<string, unknown>, deleted = false): SearchEntry => ({
   ...parseEntry(id, { supplierId: "s1", ...d }),
@@ -85,5 +98,50 @@ describe("البحث العام", () => {
       { text: " مقاوم", hit: false },
     ]);
     expect(highlight("P10002", "x")).toEqual([{ text: "P10002", hit: false }]);
+  });
+});
+
+describe("مجموعات السنوات (البحث على أجزاء)", () => {
+  const mk = (id: string, date: string, deleted = false) => ({ id, date, deleted }) as SearchEntry;
+
+  it("المفتاح: السنة، و«بلا تاريخ»، والمحذوف في مجموعة واحدة", () => {
+    expect(groupKeyOf(mk("a", "2026-03-01"))).toBe("2026");
+    expect(groupKeyOf(mk("b", ""))).toBe(NO_DATE);
+    expect(groupKeyOf(mk("c", "2026-03-01", true))).toBe(DELETED);
+    expect([groupLabel("2025"), groupLabel(NO_DATE), groupLabel(DELETED)]).toEqual([
+      "2025",
+      "بلا تاريخ",
+      "المحذوفة",
+    ]);
+  });
+
+  it("الاكتمال أثناء التحميل من الأحدث: الأحدث من سنة أقدم حركة وصلت فقط", () => {
+    expect(groupDone("2026", "2025-11-30")).toBe(true);
+    expect(groupDone("2025", "2025-11-30")).toBe(false);
+    expect(groupDone(NO_DATE, "2020-01-01")).toBe(false);
+    expect(groupDone(DELETED, "2020-01-01")).toBe(false);
+    expect(groupDone("2020", "")).toBe(false);
+    for (const k of ["2026", NO_DATE, DELETED]) expect(groupDone(k, null)).toBe(true);
+  });
+
+  it("نصوص الانتظار و«لا نتائج» أثناء التحميل", () => {
+    expect(pendingLabel("2025-11-30")).toBe("بقية 2025 وما قبلها");
+    expect(pendingLabel("")).toBe("الحركات بلا تاريخ");
+    expect(emptyWhileLoading("2025-11-30", "2026-10-27")).toBe(
+      "لا نتائج في 2026، والبحث مستمر في بقية 2025 وما قبلها.",
+    );
+    expect(emptyWhileLoading("2023-05-01", "2026-10-27")).toBe(
+      "لا نتائج في 2024–2026، والبحث مستمر في بقية 2023 وما قبلها.",
+    );
+    expect(emptyWhileLoading("2026-05-01", "2026-10-27")).toBe(
+      "لا نتائج حتى الآن، والبحث مستمر في بقية 2026 وما قبلها.",
+    );
+  });
+
+  it("عدد المطابق في كل مجموعة قبل القص", () => {
+    const es = [mk("1", "2026-01-01"), mk("2", "2025-01-01"), mk("3", "2026-02-01", true), mk("4", "")];
+    const r = search("x", es, [], () => "x");
+    expect(Object.fromEntries(r.groups)).toEqual({ "2026": 1, "2025": 1, [DELETED]: 1, [NO_DATE]: 1 });
+    expect(r.entries.map(groupKeyOf)).toEqual(["2026", "2025", NO_DATE, DELETED]);
   });
 });

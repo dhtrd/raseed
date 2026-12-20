@@ -71,6 +71,8 @@ export interface SearchResult {
   entries: SearchEntry[];
   /** عدد الحركات المطابقة قبل القص */
   total: number;
+  /** عدد المطابق في كل مجموعة عرض (groupKeyOf) قبل القص */
+  groups: Map<string, number>;
 }
 
 export const MAX_ENTRY_RESULTS = 50;
@@ -84,7 +86,7 @@ export function search(
   hay: (e: SearchEntry) => string,
 ): SearchResult {
   const ts = termsOf(query);
-  if (!ts.length) return { suppliers: [], entries: [], total: 0 };
+  if (!ts.length) return { suppliers: [], entries: [], total: 0, groups: new Map() };
   const sups = suppliers.filter((x) => ts.every((t) => normalize(x.name).includes(t)));
   const hits = entries.filter((e) => {
     const h = hay(e);
@@ -94,11 +96,58 @@ export function search(
     (a, b) =>
       Number(a.deleted) - Number(b.deleted) || b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
   );
+  const groups = new Map<string, number>();
+  for (const e of hits) groups.set(groupKeyOf(e), (groups.get(groupKeyOf(e)) ?? 0) + 1);
   return {
     suppliers: sups.slice(0, MAX_SUPPLIER_RESULTS),
     entries: hits.slice(0, MAX_ENTRY_RESULTS),
     total: hits.length,
+    groups,
   };
+}
+
+/**
+ * مجموعات العرض بالسنوات (الخيار ب في proposals/2026-12-20-search-chunked.html) بترتيب النتائج نفسه:
+ * غير المحذوف بسنته («بلا تاريخ» بعد السنوات)، ثم المحذوف كله في مجموعة واحدة آخراً.
+ */
+export const NO_DATE = "none";
+export const DELETED = "deleted";
+
+export function groupKeyOf(e: SearchEntry): string {
+  if (e.deleted) return DELETED;
+  return e.date ? e.date.slice(0, 4) : NO_DATE;
+}
+
+export function groupLabel(key: string): string {
+  if (key === DELETED) return "المحذوفة";
+  if (key === NO_DATE) return "بلا تاريخ";
+  return key;
+}
+
+/**
+ * هل اكتملت المجموعة أثناء التحميل من الأحدث إلى الأقدم؟ oldest = تاريخ أقدم حركة وصلت (null = اكتمل التحميل).
+ * السنة مكتملة إن كانت أحدث من سنة oldest؛ و«بلا تاريخ» والمحذوفة لا تكتمل إلا بانتهاء التحميل.
+ */
+export function groupDone(key: string, oldest: string | null): boolean {
+  if (oldest === null) return true;
+  if (key === DELETED || key === NO_DATE) return false;
+  return oldest !== "" && key > oldest.slice(0, 4);
+}
+
+/** ما بقي تحميله، لسطر الانتظار تحت النتائج. */
+export function pendingLabel(oldest: string): string {
+  return oldest ? `بقية ${oldest.slice(0, 4)} وما قبلها` : "الحركات بلا تاريخ";
+}
+
+/** نص «لا نتائج» أثناء التحميل: يذكر السنوات المكتملة وما بقي. */
+export function emptyWhileLoading(oldest: string, newest: string | null): string {
+  const rest = pendingLabel(oldest);
+  const y = oldest.slice(0, 4);
+  const top = newest?.slice(0, 4) ?? "";
+  if (!oldest || !top || top <= y) return `لا نتائج حتى الآن، والبحث مستمر في ${rest}.`;
+  const last = String(Number(y) + 1);
+  const done = top === last ? top : `${last}–${top}`;
+  return `لا نتائج في ${done}، والبحث مستمر في ${rest}.`;
 }
 
 export interface Segment {

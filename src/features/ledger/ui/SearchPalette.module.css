@@ -325,3 +325,68 @@
     padding-block-start: calc(10px + env(safe-area-inset-top, 0));
   }
 }
+
+/* البحث على أجزاء (الخيار ب، docs/PERF_AUDIT.md القسم 10) */
+.bar {
+  position: relative;
+  block-size: 3px;
+  margin: 0 12px;
+  overflow: hidden;
+  background: var(--wash);
+}
+
+.bar span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--mark-acc);
+  transition: inline-size 0.4s ease-out;
+}
+
+.year {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block-end: 2px;
+  border-block-end: 1px solid var(--rule);
+}
+
+.done {
+  font-weight: 400;
+  color: var(--ok);
+}
+
+.wait {
+  font-weight: 400;
+  color: var(--mark-acc);
+}
+
+/* سطر الانتظار: صفحة دفتر مسطّرة تنبض (أسلوب التحميل المعتمد) */
+.pending {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin: 8px 0 0;
+  padding-inline-start: 10px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  background: repeating-linear-gradient(to bottom, transparent 0 13px, var(--rule) 13px 14px);
+  border-inline-start: 2px solid var(--margin);
+  animation: pending-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pending-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar span {
+    transition: none;
+  }
+
+  .pending {
+    animation: none;
+  }
+}
