@@ -22,7 +22,11 @@ async function run() {
     timezoneId: "Asia/Riyadh",
   });
   // خطوط Google خارج القياس (لا تصل إليها بيئة الاختبار): أثرها غير محسوب، ويُذكر ذلك في التقرير
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
+  await ctx.route(
+    (url) => FONT_HOSTS.has(url.hostname),
+    (r) => r.abort(),
+  );
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.enable");
