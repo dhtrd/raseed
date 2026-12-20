@@ -6,6 +6,7 @@
  */
 import { collection, getDocs, query, Timestamp, where, type DocumentData } from "firebase/firestore";
 import { firebase } from "../../../shared/firebase/client";
+import { onSessionEnd } from "../../../shared/firebase/sessionData";
 import { isManager } from "../../users/core/users";
 import type { UserProfile } from "../../users/core/users";
 import { parseEntry } from "../core/ledger";
@@ -69,3 +70,5 @@ export async function loadSearchEntries(profile: UserProfile): Promise<{ entries
 export function clearSearchCache() {
   cache = null;
 }
+
+onSessionEnd(clearSearchCache);

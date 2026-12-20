@@ -7,3 +7,5 @@ dist/
 package-lock.json
 *.md
 KNOWN-ISSUES.json
+dist-perf/
+perf-results/

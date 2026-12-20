@@ -23,6 +23,8 @@ const reason = (page: Page) => page.getByRole("textbox", { name: /السبب/ })
 
 test("المالك: قفل حتى نهاية شهر بسبب إلزامي، ثم فتح مؤقت وشريط ظاهر، ثم إعادة القفل", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // ساعة المتصفح ثابتة على 10/10/2026 كي يبقى «أكتوبر 2026» قادماً مهما كان تاريخ التشغيل
+  await page.clock.setSystemTime(new Date("2026-10-10T09:00:00+03:00"));
   await loginOk(page, OWNER.email, OWNER.password);
   await page.getByRole("link", { name: "قفل الفترات" }).click();
   await expect(page.getByRole("heading", { name: "قفل الفترات", level: 1 })).toBeVisible();

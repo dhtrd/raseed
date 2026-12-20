@@ -1,7 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { UserProfile } from "../../users/core/users";
-import { subscribeSuppliers, suppliersVersion } from "../../suppliers/data/suppliersRepo";
-import { listVisibleSuppliers, watchLedgerChanges, type SupplierRef } from "../data/ledgerRepo";
+import { createSharedWatch, type SharedState } from "../../../shared/data/sharedWatch";
+import { onSessionEnd } from "../../../shared/firebase/sessionData";
+import { watchLedgerChanges, watchVisibleSuppliers, type SupplierRef } from "../data/ledgerRepo";
+import { invalidateLedgerCache } from "../data/sessionCache";
 
 export type Loadable<T> =
   { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
@@ -32,6 +34,8 @@ export function useKeyedLoad<T>(
   load: () => Promise<T>,
   what: string,
   group: string | null = null,
+  /** نتيجة محفوظة جاهزة لهذا المفتاح (ذاكرة الجلسة) تُعرض فوراً بلا إطار «جارٍ التحميل» */
+  peek?: () => T | undefined,
 ): Loadable<T> & { stale?: boolean } {
   const [st, setSt] = useState<Keyed<T> | null>(null);
   useEffect(() => {
@@ -49,6 +53,8 @@ export function useKeyedLoad<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- المفتاح يلخّص مدخلات الطلب
   }, [key]);
   if (st && st.key === key) return st.value;
+  const hit = key === null ? undefined : peek?.();
+  if (hit !== undefined) return { status: "ready", data: hit };
   if (st && group !== null && st.group === group && st.value.status === "ready")
     return { ...st.value, stale: true };
   return LOADING;
@@ -72,16 +78,49 @@ export function useKeyedWatch<T>(
   return st && st.key === key ? st.value : LOADING;
 }
 
-/** الموردون المرئيون للمستخدم (الكل للمالك والإدارة، المسنَدون لمدخل البيانات). */
+const suppliersWatch = createSharedWatch<SupplierRef[]>();
+const versionWatch = createSharedWatch<number>();
+onSessionEnd(() => {
+  suppliersWatch.reset();
+  versionWatch.reset();
+});
+
+/** حالة مستمع مشترك كـ Loadable، مع اشتراك يبدأه مرة واحدة للمفتاح. */
+function useShared<T>(
+  store: ReturnType<typeof createSharedWatch<T>>,
+  key: string | null,
+  start: Parameters<ReturnType<typeof createSharedWatch<T>>["subscribe"]>[1],
+): SharedState<T> {
+  const subscribe = useCallback(
+    (fan: () => void) => (key === null ? () => {} : store.subscribe(key, start, fan)),
+    // start يُشتق من المفتاح نفسه
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store, key],
+  );
+  const get = useCallback(() => (key === null ? LOADING : store.get(key)), [store, key]);
+  return useSyncExternalStore(subscribe, get, get);
+}
+
+/**
+ * الموردون المرئيون للمستخدم (الكل للمالك والإدارة، المسنَدون لمدخل البيانات): مستمع واحد مشترك للجلسة
+ * (بند «ب» في docs/PERF_AUDIT.md)، فالتنقّل لا يعيد القراءة والإضافة أو الأرشفة تظهر وحدها.
+ * `reloadKey`: زيادته بعد خطأ تعيد تشغيل المستمع.
+ */
 export function useVisibleSuppliers(profile: UserProfile, reloadKey = 0): Loadable<SupplierRef[]> {
-  // تُعاد القراءة بعد أي إضافة أو تعديل أو أرشفة لمورد من هذه الصفحة
-  const changed = useSyncExternalStore(subscribeSuppliers, suppliersVersion);
-  return useKeyedLoad(
-    `${profile.uid}|${profile.role}|${profile.assigned.join(",")}|${reloadKey}.${changed}`,
-    () => listVisibleSuppliers(profile),
-    "قراءة الموردين",
-    // القائمة السابقة تبقى ظاهرة أثناء إعادة القراءة بعد تغيير
-    `${profile.uid}|${profile.role}|${profile.assigned.join(",")}|${reloadKey}`,
+  const key = `${profile.uid}|${profile.role}|${profile.assigned.join(",")}`;
+  const st = useShared(suppliersWatch, key, (onData, onError) =>
+    watchVisibleSuppliers(profile, onData, onError),
+  );
+  const last = useRef(reloadKey);
+  useEffect(() => {
+    if (last.current === reloadKey) return;
+    last.current = reloadKey;
+    if (suppliersWatch.get(key).status === "error") suppliersWatch.retry(key);
+  }, [reloadKey, key]);
+  // الرسالة (وتسجيل الأصل في وحدة التحكم) مرة لكل خطأ لا لكل رسم
+  return useMemo(
+    () => (st.status === "error" ? { status: "error", message: readError(st.error, "قراءة الموردين") } : st),
+    [st],
   );
 }
 
@@ -91,44 +130,53 @@ export const AUTO_REFRESH_DELAY_MS = 1200;
 /**
  * الأرصدة التلقائية (قرار المستخدم 2026-10-11): رقم إصدار يزيد بعد كل تغيّر في الحركات،
  * يُضاف إلى مفتاح الطلب فتُعاد التجميعات وحدها. `scope`: "all" لكل الحركات، أو معرّفات الموردين؛ null = لا مراقبة.
+ * المستمع مشترك ويبقى طوال الجلسة (بند «أ»)، فرقم الإصدار ثابت عبر التنقّل ما لم يتغيّر شيء،
+ * وأي تغيّر يمسح ذاكرة الأرصدة فوراً. `synced`: المستمع وصلته حالته الأولى بلا خطأ (شرط استعمال الذاكرة).
  */
-export function useLedgerVersion(scope: "all" | string[] | null): { version: number; error: string | null } {
+export function useLedgerVersion(scope: "all" | string[] | null): {
+  version: number;
+  error: string | null;
+  synced: boolean;
+} {
   const scopeKey = scope === null ? null : scope === "all" ? "all" : `ids:${scope.join(",")}`;
-  const [state, setState] = useState<{ key: string | null; version: number; error: string | null }>({
-    key: null,
-    version: 0,
-    error: null,
-  });
-  useEffect(() => {
-    if (scopeKey === null) return;
-    let first: string | null = null;
+  const st = useShared(versionWatch, scopeKey, (onData, onError) => {
+    let first = true;
+    let version = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsub = watchLedgerChanges(
-      scopeKey === "all" ? { all: true } : { supplierIds: scopeKey.slice(4).split(",").filter(Boolean) },
-      (v) => {
-        if (first === null) {
-          first = v;
+      scopeKey === "all"
+        ? { all: true }
+        : { supplierIds: (scopeKey ?? "").slice(4).split(",").filter(Boolean) },
+      () => {
+        if (first) {
+          first = false;
+          onData(0);
           return;
         }
+        invalidateLedgerCache();
         clearTimeout(timer);
-        timer = setTimeout(
-          () =>
-            setState((s) => ({
-              key: scopeKey,
-              version: (s.key === scopeKey ? s.version : 0) + 1,
-              error: null,
-            })),
-          AUTO_REFRESH_DELAY_MS,
-        );
+        timer = setTimeout(() => onData(++version), AUTO_REFRESH_DELAY_MS);
       },
-      (e) => setState({ key: scopeKey, version: 0, error: readError(e, "متابعة التحديثات التلقائية") }),
+      (e) => {
+        invalidateLedgerCache();
+        onError(e);
+      },
     );
     return () => {
       clearTimeout(timer);
       unsub();
     };
-  }, [scopeKey]);
-  return state.key === scopeKey
-    ? { version: state.version, error: state.error }
-    : { version: 0, error: null };
+  });
+  const error = useMemo(
+    () => (st.status === "error" ? readError(st.error, "متابعة التحديثات التلقائية") : null),
+    [st],
+  );
+  if (st.status === "ready") return { version: st.data, error: null, synced: true };
+  return { version: 0, error, synced: false };
+}
+
+/** هل مستمع الإصدار للنطاق سليم الآن؟ (يُقرأ لحظة الطلب لا لحظة الرسم) */
+export function ledgerScopeSynced(scope: "all" | string[]): boolean {
+  const key = scope === "all" ? "all" : `ids:${scope.join(",")}`;
+  return versionWatch.get(key).status === "ready";
 }

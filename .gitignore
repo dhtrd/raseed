@@ -36,3 +36,7 @@ coverage/
 
 # مخرجات البناء التزايدي لـ tsc -b
 *.tsbuildinfo
+
+# مخرجات قياس الأداء (tools/perf)
+dist-perf/
+perf-results/
