@@ -13,6 +13,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { firebase, firebaseConfigProblem } from "../../../shared/firebase/client";
 import { parseUser, type UserProfile } from "../../users/core/users";
 import { signOutNow } from "../data/authService";
+import { clearSessionData } from "../../../shared/firebase/sessionData";
 
 /** سبب الخروج يُعرض في شاشة الدخول. */
 export type SignedOutNotice = "expired" | "disabled" | "noProfile";
@@ -41,6 +42,8 @@ export function SessionProvider(p: { children: ReactNode }) {
 
   const endSession = useCallback(async (n?: SignedOutNotice) => {
     notice.current = n ?? null;
+    // المستمعات المشتركة تتوقف قبل الخروج كي لا تعمل بلا صلاحية، وتُمسح بيانات الجلسة من الذاكرة
+    clearSessionData();
     await signOutNow();
   }, []);
 
@@ -56,6 +59,8 @@ export function SessionProvider(p: { children: ReactNode }) {
       unsubUser = null;
       watching = user?.uid ?? null;
       if (!user) {
+        // خروج من أي طريق (انتهاء الجلسة، تبويب آخر): لا تبقى بيانات مستخدم في الذاكرة
+        clearSessionData();
         setState({ status: "signedOut", notice: notice.current });
         notice.current = null;
         return;

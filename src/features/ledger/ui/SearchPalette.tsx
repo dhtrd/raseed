@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { formatDate } from "../../../shared/fields/core/date";
@@ -32,6 +32,8 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  // النتائج تتبع الحقل (بند «ج» في docs/PERF_AUDIT.md): الكتابة لا تنتظر إعادة البحث في كل الحركات
+  const dq = useDeferredValue(q);
   const [active, setActive] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[]>([]);
   const [load, setLoad] = useState<Load>({ status: "idle" });
@@ -87,8 +89,8 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
     return m;
   }, [entries, nameOf]);
   const res = useMemo(
-    () => search(q, entries, sups, (e) => hayOf.get(e.id) ?? ""),
-    [q, entries, sups, hayOf],
+    () => search(dq, entries, sups, (e) => hayOf.get(e.id) ?? ""),
+    [dq, entries, sups, hayOf],
   );
   const items = [
     ...res.suppliers.map((x) => ({ kind: "sup" as const, id: `sup-${x.id}`, sup: x })),
@@ -128,7 +130,7 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
       ? load.message
       : load.status !== "ready" && !entries.length
         ? "جارٍ تحميل البيانات للبحث… (مرة واحدة في الجلسة)"
-        : q.trim()
+        : dq.trim()
           ? `${res.suppliers.length} مورد · ${res.total.toLocaleString("en-US")} حركة${
               res.total > res.entries.length ? ` (أول ${res.entries.length}؛ أضف كلمة لتضييق البحث)` : ""
             }`
@@ -213,7 +215,7 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
                     <span className={`${s.k} ${s.kSup}`}>مورد</span>
                     <span className={s.main}>
                       <span className={s.t1}>
-                        <Hl text={it.sup.name} q={q} />
+                        <Hl text={it.sup.name} q={dq} />
                       </span>
                       <span className={s.t2}>فتح كشف الحساب</span>
                     </span>
@@ -224,7 +226,7 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
                     key={it.id}
                     e={it.e}
                     supplier={nameOf.get(it.e.supplierId) ?? ""}
-                    q={q}
+                    q={dq}
                     id={`sr-${it.id}`}
                     first={i === res.suppliers.length}
                     active={i === act}
@@ -233,8 +235,8 @@ export function SearchPalette({ profile }: { profile: UserProfile }) {
                   />
                 ),
               )}
-              {q.trim() && load.status === "ready" && !items.length ? (
-                <p className={s.empty}>لا نتائج لـ«{q}».</p>
+              {dq.trim() && load.status === "ready" && !items.length ? (
+                <p className={s.empty}>لا نتائج لـ«{dq}».</p>
               ) : null}
             </div>
             <p className={s.foot} aria-hidden="true">

@@ -9,6 +9,8 @@ export default tseslint.config(
   {
     ignores: [
       "dist",
+      "dist-perf",
+      "perf-results",
       "node_modules",
       "rased-mockups",
       "proposals",
@@ -43,7 +45,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["tools/**/*.js", "*.config.{js,ts}", "tests/**/*.ts"],
+    files: ["tools/**/*.{js,mjs}", "*.config.{js,ts}", "tests/**/*.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
   {

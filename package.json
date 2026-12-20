@@ -26,7 +26,8 @@
     "test:e2e:auth": "firebase emulators:exec --only auth,firestore --project demo-raseed \"playwright test -c playwright.auth.config.ts\"",
     "migrate": "node tools/migrate/migrate.ts",
     "backup": "node tools/backup/backup.ts",
-    "backup:restore": "node tools/backup/restore.ts"
+    "backup:restore": "node tools/backup/restore.ts",
+    "perf": "bash tools/perf/run.sh"
   },
   "dependencies": {
     "exceljs": "4.4.0",

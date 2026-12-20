@@ -33,20 +33,63 @@ export interface SupplierRef {
   archived: boolean;
 }
 
+/** مستندات موردين ← قائمة مرتبة بالاسم (المستند الغائب يُهمل). */
+export function toSupplierRefs(docs: { id: string; data: Record<string, unknown> | undefined }[]): SupplierRef[] {
+  return docs
+    .filter((d): d is { id: string; data: Record<string, unknown> } => d.data !== undefined)
+    .map(({ id, data }) => ({
+      id,
+      name: typeof data.name === "string" ? data.name : id,
+      archived: data.status === "archived",
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ar"));
+}
+
 /** الموردون المرئيون: الكل للمالك والإدارة، والمسنَدون فقط لمدخل البيانات (القواعد تفرض ذلك). */
 export async function listVisibleSuppliers(profile: UserProfile): Promise<SupplierRef[]> {
   const { db } = firebase();
-  const parse = (id: string, d: Record<string, unknown> | undefined): SupplierRef | null =>
-    d ? { id, name: typeof d.name === "string" ? d.name : id, archived: d.status === "archived" } : null;
-  let list: SupplierRef[];
   if (isManager(profile.role)) {
     const snap = await getDocs(collection(db, "suppliers"));
-    list = snap.docs.map((d) => parse(d.id, d.data())).filter((x): x is SupplierRef => x !== null);
-  } else {
-    const docs = await Promise.all(profile.assigned.map((id) => getDoc(doc(db, "suppliers", id))));
-    list = docs.map((d) => parse(d.id, d.data())).filter((x): x is SupplierRef => x !== null);
+    return toSupplierRefs(snap.docs.map((d) => ({ id: d.id, data: d.data() })));
   }
-  return list.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const docs = await Promise.all(profile.assigned.map((id) => getDoc(doc(db, "suppliers", id))));
+  return toSupplierRefs(docs.map((d) => ({ id: d.id, data: d.data() })));
+}
+
+/**
+ * الموردون المرئيون بمستمع مباشر (بند «ب» في docs/PERF_AUDIT.md): قراءة واحدة للجلسة ثم التغييرات فقط.
+ * المالك والإدارة: المجموعة كاملة. مدخل البيانات: مستند لكل مورد مسند، والقائمة تُرسل بعد وصولها كلها.
+ */
+export function watchVisibleSuppliers(
+  profile: UserProfile,
+  onData: (list: SupplierRef[]) => void,
+  onError: (e: Error) => void,
+): Unsubscribe {
+  const { db } = firebase();
+  if (isManager(profile.role)) {
+    return onSnapshot(
+      collection(db, "suppliers"),
+      (snap) => onData(toSupplierRefs(snap.docs.map((d) => ({ id: d.id, data: d.data() })))),
+      onError,
+    );
+  }
+  const ids = [...new Set(profile.assigned)];
+  if (!ids.length) {
+    onData([]);
+    return () => {};
+  }
+  const parts = new Map<string, Record<string, unknown> | undefined>();
+  const unsubs = ids.map((id) =>
+    onSnapshot(
+      doc(db, "suppliers", id),
+      (s) => {
+        parts.set(id, s.data());
+        if (parts.size === ids.length) onData(toSupplierRefs(ids.map((x) => ({ id: x, data: parts.get(x) }))));
+      },
+      onError,
+    ),
+  );
+  return () => unsubs.forEach((u) => u());
 }
 
 function entriesOf(supplierId: string, ...extra: QueryConstraint[]) {

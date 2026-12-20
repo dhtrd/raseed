@@ -20,7 +20,14 @@ import {
 import { Amount, HeadSar, Money } from "./Amount";
 import { MobileSort, SortTh } from "./Sorting";
 import { SupplierIndex, useIndexCollapse } from "./SupplierIndex";
-import { useKeyedLoad, useLedgerVersion, useVisibleSuppliers, type Loadable } from "./useLedgerData";
+import {
+  ledgerScopeSynced,
+  useKeyedLoad,
+  useLedgerVersion,
+  useVisibleSuppliers,
+  type Loadable,
+} from "./useLedgerData";
+import { loadLedgerCached, peekLedgerCache } from "../data/sessionCache";
 import l from "./Ledger.module.css";
 import s from "./Dashboard.module.css";
 
@@ -49,22 +56,37 @@ export function DashboardPage() {
   const suppliers = useVisibleSuppliers(profile, reload);
   const watchIds = suppliers.status === "ready" ? suppliers.data.map((x) => x.id) : null;
   // الأرصدة التلقائية: المالك والإدارة يراقبون كل الحركات، ومدخل البيانات موردِيه المسندين فقط (القواعد)
-  const live = useLedgerVersion(watchIds === null ? null : manager ? "all" : watchIds);
-  const mgr = useManagerData(manager, `${reload}.${live.version}`);
+  // المالك والإدارة: المستمع يبدأ فوراً (لا يحتاج قائمة الموردين)، فيكون جاهزاً قبل حساب الأرصدة
+  const liveScope: "all" | string[] | null = manager ? "all" : watchIds;
+  const live = useLedgerVersion(liveScope);
+  // ذاكرة الجلسة (بند «أ» في docs/PERF_AUDIT.md): تُستعمل فقط والمستمع سليم لحظة الطلب
+  const healthy = () => liveScope !== null && ledgerScopeSynced(liveScope);
+  // الحساب يبدأ بعد أن يصل المستمعَ أولُ حالة (أو يفشل)، فلا يفوته تغيّر يقع بين القراءتين، وتصلح النتيجة للحفظ
+  const liveReady = live.synced || live.error !== null;
+  const mgr = useManagerData(manager && liveReady, `${profile.uid}|${reload}.${live.version}`, healthy);
   const balKey =
-    suppliers.status === "ready"
+    suppliers.status === "ready" && liveReady
       ? `${suppliers.data.map((x) => x.id).join(",")}|${period.from}|${period.to}|${reload}.${live.version}`
       : null;
+  const cacheKey = balKey === null ? null : `bal|${profile.uid}|${balKey}`;
   const loaded = useKeyedLoad(
     balKey,
     async () => {
-      if (suppliers.status !== "ready") return { data: [], at: new Date() };
-      return { data: await balancesFor(suppliers.data, period), at: new Date() };
+      if (suppliers.status !== "ready" || cacheKey === null) return { data: [], at: new Date() };
+      const list = suppliers.data;
+      return loadLedgerCached(cacheKey, healthy, async () => ({
+        data: await balancesFor(list, period),
+        at: new Date(),
+      }));
     },
     "حساب الأرصدة",
     suppliers.status === "ready"
       ? `${suppliers.data.map((x) => x.id).join(",")}|${period.from}|${period.to}`
       : null,
+    () =>
+      cacheKey === null || !healthy()
+        ? undefined
+        : peekLedgerCache<{ data: SupplierBalance[]; at: Date }>(cacheKey),
   );
   const refreshing = loaded.status === "ready" && loaded.stale === true;
   const balances: Loadable<SupplierBalance[]> =
@@ -433,9 +455,18 @@ function BalanceRow(p: {
 }
 
 /** عدّادات المراجعة والإحصاءات للمالك والإدارة فقط (القواعد تمنعها عن مدخل البيانات). تُقرأ مرة لكل فتح أو تحديث. */
-function useManagerData(enabled: boolean, reloadKey: string) {
+function useManagerData(enabled: boolean, reloadKey: string, healthy: () => boolean) {
+  // عدّادات المراجعة لا تُحفظ: حلّ سجل مراجعة لا يغيّر الحركات فلا يُبطل الذاكرة
   const review = useKeyedLoad(enabled ? `r${reloadKey}` : null, reviewCounts, "قراءة تنبيهات المراجعة", "r");
-  const stats = useKeyedLoad(enabled ? `s${reloadKey}` : null, ledgerStats, "قراءة محتوى الدفتر", "s");
+  // أعداد الحركات تتغيّر مع الحركات فقط، فتُحفظ بإصدار الدفتر
+  const statsKey = `stats|${reloadKey}`;
+  const stats = useKeyedLoad(
+    enabled ? `s${reloadKey}` : null,
+    () => loadLedgerCached(statsKey, healthy, ledgerStats),
+    "قراءة محتوى الدفتر",
+    "s",
+    () => (healthy() ? peekLedgerCache<LedgerStats>(statsKey) : undefined),
+  );
   return { review, stats };
 }
 

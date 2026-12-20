@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { copyFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 // GitHub Pages لا يرسل ترويسات أمان، فتُحقن CSP كوسم meta في البناء فقط (Vite في التطوير يحتاج سكربتات مضمّنة).
 const CSP = [
@@ -25,12 +26,16 @@ const cspPlugin = {
 };
 
 // GitHub Pages لا يعرف مسارات الواجهة (مثل /raseed/users): 404.html نسخة من index.html كي يفتح الرابط المباشر
+// المجلد من إعداد البناء نفسه (--outDir)، لا dist ثابتاً: أداة القياس تبني في dist-perf
+let outDir = fileURLToPath(new URL("./dist/", import.meta.url));
 const spaFallback = {
   name: "raseed-spa-404",
   apply: "build" as const,
+  configResolved(c: { root: string; build: { outDir: string } }) {
+    outDir = resolve(c.root, c.build.outDir);
+  },
   closeBundle() {
-    const out = fileURLToPath(new URL("./dist/", import.meta.url));
-    copyFileSync(`${out}index.html`, `${out}404.html`);
+    copyFileSync(resolve(outDir, "index.html"), resolve(outDir, "404.html"));
   },
 };
 

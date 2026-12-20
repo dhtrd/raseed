@@ -269,6 +269,32 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "entries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "supplierId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "deleted",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "debit",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "credit",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
