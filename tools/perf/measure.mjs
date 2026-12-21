@@ -128,6 +128,15 @@ async function run() {
   await page.getByRole("button", { name: "بحث في كل شيء" }).click();
   const dlg = page.getByRole("dialog", { name: "البحث العام" });
   const box = dlg.getByRole("combobox");
+  // أول نتيجة لكلمة تطابق حركات حديثة، ثم اكتمال التحميل (يختفي عدّاد «بُحث في … من …»)
+  await box.fill("MISC/2026");
+  await dlg.getByRole("option").first().waitFor(T);
+  end("searchFirstResult");
+  await page.waitForFunction(
+    () => !document.querySelector('[role="dialog"] [role="status"]')?.textContent?.includes("بُحث في"),
+    null,
+    T,
+  );
   await box.fill("P10005");
   await dlg.getByRole("option").first().waitFor(T);
   end("searchFirst");

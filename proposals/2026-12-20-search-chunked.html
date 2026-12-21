@@ -1,0 +1,200 @@
+<title>البحث على أجزاء</title>
+<meta name="claude:search" content="نموذج تفاعلي لثلاثة خيارات لعرض البحث العام في نظام «رصيد» أثناء تحميل الحركات على أجزاء. يكتب الزائر كلمة بحث ويشغّل محاكاة التحميل ليرى كيف تظهر النتائج تدريجياً في كل خيار. واجهة عربية من اليمين إلى اليسار بأسلوب الدفتر المسطّر.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&family=Readex+Pro:wght@500;600&family=Source+Serif+4:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--paper:#eef2f5;--surface:#fff;--ink:#1b2a44;--ink-2:#46546d;--rule:#c9d3de;--accent:#2b4c7e;--wash:#e3eaf4;--wash-2:#f5f8fb;--amber:#b8752a;--ok:#2f6b45;--neg:#a3242b;--margin:#e2b6b9;
+--f-text:"Noto Naskh Arabic","Geeza Pro","Times New Roman",serif;--f-num:"Source Serif 4",Georgia,serif;--f-brand:"Readex Pro","Noto Naskh Arabic",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--paper);color:var(--ink)}
+body{font:16px/1.6 var(--f-text);margin:0;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin-inline:auto}
+h1{font:600 clamp(26px,4vw,40px)/1.15 var(--f-brand);margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--ink-2);max-width:68ch;margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin:14px 0 0;padding:0;list-style:none;color:var(--ink-2);font-size:15px}
+.facts b{font-family:var(--f-num);color:var(--ink)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:22px}
+.tabs button{font:600 16px var(--f-text);min-height:44px;padding:6px 16px;border:1px solid var(--rule);border-bottom-width:2px;background:var(--surface);color:var(--ink-2);border-radius:6px 6px 0 0;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--accent);border-bottom-color:var(--amber);background:var(--wash-2)}
+.tabs button:focus-visible,.ctl button:focus-visible,.ctl input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:28px;align-items:start;background:var(--surface);border:1px solid var(--rule);border-radius:0 6px 6px 6px;padding:clamp(14px,2.4vw,26px)}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.ctl label{font-size:14px;color:var(--ink-2)}
+.ctl input{font:16px var(--f-text);height:44px;padding:0 10px;border:0;border-bottom:2px solid var(--rule);background:var(--wash-2);width:150px}
+.ctl input:focus{border-bottom-color:var(--accent);outline:0}
+.ctl button{font:600 15px var(--f-text);min-height:44px;padding:0 16px;border-radius:6px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+.ctl button.sec{background:var(--surface);color:var(--accent)}
+.clock{font:15px var(--f-num);color:var(--ink-2)}
+/* نافذة البحث كما في التطبيق (جوال) */
+.dlg{border:1px solid var(--rule);border-radius:10px;background:var(--surface);box-shadow:0 8px 22px rgb(27 42 68/18%);overflow:hidden;height:560px;display:flex;flex-direction:column}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.dh b{font:600 17px var(--f-brand)}
+.dh span{color:var(--ink-2);font-size:14px}
+.q{margin:10px 14px 0;padding:8px 10px;background:var(--wash-2);border-bottom:2px solid var(--accent);font-size:16px;display:flex;gap:8px}
+.q i{font-style:normal;color:var(--ink-2)}
+.bar{height:3px;margin:0 14px;background:var(--wash);position:relative;overflow:hidden}
+.bar span{position:absolute;inset-block:0;right:0;background:var(--amber);transition:width .4s}
+.st{margin:6px 14px 4px;font-size:14px;color:var(--ink-2);min-height:22px}
+.st b{font-family:var(--f-num);color:var(--ink);font-weight:600}
+.list{flex:1;overflow-y:auto;padding:0 6px 10px}
+.grp{display:flex;justify-content:space-between;font:600 13px var(--f-text);color:var(--ink-2);padding:8px 8px 2px;border-bottom:1px solid var(--rule)}
+.grp em{font-style:normal;color:var(--ok)}
+.grp em.w{color:var(--amber)}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:7px 8px;border-bottom:1px dashed var(--rule)}
+.k{font-size:12px;padding:0 6px;border-radius:3px;background:var(--wash);color:var(--accent)}
+.t1{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{font-size:13px;color:var(--ink-2)}
+.amt{font:15px var(--f-num)}
+mark{background:#f6e3c4;color:inherit;padding:0 1px}
+.pend{margin:6px 8px;height:44px;background:repeating-linear-gradient(to bottom,transparent 0 13px,var(--rule) 13px 14px);border-inline-start:2px solid var(--margin);display:flex;align-items:center;padding-inline-start:10px;font-size:13px;color:var(--ink-2);animation:pulse 1.6s ease-in-out infinite}
+.empty{padding:20px 10px;color:var(--ink-2);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 14px 6px}
+.chips span{font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid var(--rule);color:var(--ink-2);background:var(--surface);transition:background .3s}
+.chips span.ok{background:var(--wash);border-color:var(--accent);color:var(--accent)}
+.chips span.hit{background:var(--accent);color:#fff;border-color:var(--accent)}
+@keyframes ink{from{opacity:0;transform:translateY(-3px)}}
+@keyframes pulse{50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.pend{animation:none}.bar span{transition:none}}
+.notes h2{font:600 22px var(--f-brand);margin:0 0 6px}
+.notes p{margin:0 0 10px;max-width:62ch}
+.notes dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:12px 0;font-size:15px}
+.notes dt{color:var(--ink-2)}
+.notes dd{margin:0}
+.pro{color:var(--ok)}.con{color:var(--neg)}
+.notes ul{margin:4px 0 12px;padding-inline-start:20px}
+.cmp{width:100%;border-collapse:collapse;font-size:15px;margin-top:6px}
+.cmp th,.cmp td{text-align:start;padding:8px;border-bottom:1px solid var(--rule);vertical-align:top}
+.cmp th{font-weight:600;color:var(--ink-2);font-size:14px}
+.scroll{overflow-x:auto}
+.small{font-size:13px;color:var(--ink-2)}
+</style>
+
+<div class="band">
+  <h1>البحث على أجزاء: ثلاثة خيارات</h1>
+  <p class="lead">اليوم ينتظر أول بحث في الجلسة تحميل كل الحركات قبل أن تظهر أي نتيجة. في الخيارات الثلاثة تُحمَّل الحركات على أجزاء، وتظهر النتائج من أول جزء. اكتب كلمة واضغط «شغّل المحاكاة» لترى الفرق.</p>
+  <ul class="facts">
+    <li>اليوم: أول نتيجة بعد <b>≈ 14.4</b> ث</li>
+    <li>بعد التغيير: أول نتيجة بعد <b>≈ 3</b> ث</li>
+    <li>التحميل الكامل يبقى <b>≈ 14</b> ث، والقراءات كما هي (<b>2,603</b>)</li>
+  </ul>
+  <div class="tabs" role="tablist" aria-label="الخيارات">
+    <button role="tab" id="tab-a" aria-selected="true" data-o="a">أ. شريط العدّاد</button>
+    <button role="tab" id="tab-b" aria-selected="false" data-o="b">ب. الأحدث أولاً بالسنوات</button>
+    <button role="tab" id="tab-c" aria-selected="false" data-o="c">ج. الموردون تباعاً</button>
+  </div>
+  <div class="stage" role="tabpanel" aria-labelledby="tab-a" id="panel">
+    <div>
+      <div class="ctl">
+        <label for="qin">كلمة البحث</label>
+        <input id="qin" value="سداد" autocomplete="off">
+        <button id="run">شغّل المحاكاة</button>
+        <button id="reset" class="sec">من البداية</button>
+        <span class="clock" id="clock">0.0 ث</span>
+      </div>
+      <div class="dlg" aria-live="polite">
+        <div class="dh"><b>البحث</b><span>× إغلاق</span></div>
+        <div class="q"><i>⌕</i><span id="qshow">سداد</span></div>
+        <div class="bar" id="bar" hidden><span id="barf" style="width:0"></span></div>
+        <div class="chips" id="chips" hidden></div>
+        <p class="st" id="st"></p>
+        <div class="list" id="list"></div>
+      </div>
+      <p class="small">بيانات وهمية للعرض فقط: الموردون بأكواد والمبالغ غير حقيقية.</p>
+    </div>
+    <div class="notes" id="notes"></div>
+  </div>
+</div>
+
+<div class="band">
+  <div class="scroll">
+    <table class="cmp">
+      <thead><tr><th>البند</th><th>أ. شريط العدّاد</th><th>ب. الأحدث أولاً</th><th>ج. الموردون تباعاً</th></tr></thead>
+      <tbody>
+        <tr><td>أول نتيجة</td><td>≈ 3 ث</td><td>≈ 3 ث</td><td>≈ 1 ث لمورد صغير، و≈ 6 ث للمورد (أ)</td></tr>
+        <tr><td>ترتيب التحميل</td><td>الأحدث تاريخاً أولاً، 500 حركة في كل جزء</td><td>كالخيار أ، مع عرض النتائج تحت سنواتها</td><td>مورد بعد مورد، الأصغر أولاً</td></tr>
+        <tr><td>ما يراه المستخدم أثناء التحميل</td><td>شريط كهرماني رفيع وعدّاد «بُحث في كذا من كذا»</td><td>سطر مسطّر ينبض تحت آخر سنة اكتملت</td><td>رقاقة لكل مورد تمتلئ حين يكتمل</td></tr>
+        <tr><td>«لا نتائج» أثناء التحميل</td><td>«لا نتائج حتى الآن، والبحث مستمر في الأقدم»</td><td>«لا نتائج في 2026، والبحث مستمر في 2025 وما قبلها»</td><td>«لا نتائج في 12 من 19 مورداً»</td></tr>
+        <tr><td>تعديل الكود</td><td>صغير</td><td>صغير، مع ترويسات السنوات</td><td>متوسط: طلب لكل مورد (19 طلباً)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small">في الخيارات الثلاثة: البحث التالي في الجلسة يبقى فورياً من الذاكرة، ويُجلب المعدّل فقط. ومدخل البيانات يرى حركات موردِيه فقط، كما هو الآن.</p>
+</div>
+
+<script>
+{
+const SUP="أبتثجحخدذرزسشصضطظعغ".split("").map((l,i)=>({id:i,name:`المورد (${l})`,n:i===0?600:Math.round(95+((i*37)%40))}));
+const TOTAL=2603;
+const words=["سداد فاتورة","توريد بضاعة","سداد دفعة","مرتجع","تحويل بنكي","قيد تسوية","فاتورة شراء","سداد نقدي"];
+let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+const entries=[];
+SUP.forEach(s=>{for(let k=0;k<s.n;k++){const y=2026-Math.floor(rnd()*rnd()*4);const m=1+Math.floor(rnd()*(y===2026?10:12));const d=1+Math.floor(rnd()*28);const desc=words[Math.floor(rnd()*words.length)];entries.push({sup:s.id,date:`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`,y,desc,kind:desc.startsWith("سداد")||desc.startsWith("تحويل")||desc.startsWith("قيد")?"قيد":"فاتورة",ref:1000+Math.floor(rnd()*9000),amt:Math.round(rnd()*48000+500)})}});
+entries.length=TOTAL;
+const byDate=[...entries].sort((a,b)=>b.date.localeCompare(a.date));
+const CH=500,T0=3.0,STEP=2.3;
+const chunkT=i=>T0+i*STEP;
+const nCh=Math.ceil(TOTAL/CH);
+const supOrder=[...SUP].sort((a,b)=>a.n-b.n);
+const supT=[];{let t=0.6;supOrder.forEach(s=>{t+=s.n/TOTAL*13.6;supT[s.id]=t})}
+const END=14.4;
+const fmt=n=>n.toLocaleString("en-US");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const hl=(t,q)=>{const s=esc(t);if(!q)return s;const i=t.indexOf(q);return i<0?s:esc(t.slice(0,i))+"<mark>"+esc(q)+"</mark>"+esc(t.slice(i+q.length))};
+const match=(e,q)=>!q||e.desc.includes(q)||SUP[e.sup].name.includes(q)||String(e.ref).includes(q);
+const dmy=d=>d.split("-").reverse().join("/");
+const row=(e,q)=>`<div class="row"><span class="k">${e.kind}</span><span><span class="t1">${hl(e.desc,q)} · ${hl(SUP[e.sup].name,q)}</span><span class="t2">${dmy(e.date)} · مرجع ${e.ref}</span></span><span class="amt">${fmt(e.amt)}</span></div>`;
+
+const NOTES={
+a:`<h2>أ. شريط العدّاد</h2><p>أبسط الخيارات وأقربها إلى الشكل الحالي. تُحمَّل الحركات من الأحدث تاريخاً إلى الأقدم، 500 في كل جزء، وتُضاف النتائج إلى القائمة كلما وصل جزء.</p><dl><dt>أثناء التحميل</dt><dd>شريط كهرماني رفيع تحت الحقل، وسطر «بُحث في 1,000 من 2,603 حركة».</dd><dt>بعد الاكتمال</dt><dd>يختفي الشريط ويعود السطر إلى عدد النتائج كما الآن.</dd></dl><p class="pro">+ أقل تغيير في الواجهة، ويوضح كم بقي.</p><p class="con">− النتائج القديمة تظهر في آخر القائمة متأخرة، دون فاصل يوضح ذلك.</p>`,
+b:`<h2>ب. الأحدث أولاً بالسنوات</h2><p>التحميل كالخيار أ، لكن النتائج تُعرض تحت ترويسة لكل سنة. تُعلَّم السنة التي اكتملت ✓، وتحت آخر سنة اكتملت سطر مسطّر ينبض: «2025 وما قبلها · جارٍ التحميل»، بأسلوب التحميل المعتمد «صفحة دفتر مسطّرة».</p><dl><dt>أثناء التحميل</dt><dd>المستخدم يعرف أن ما يراه كامل لسنة 2026، وأن الأقدم في الطريق.</dd><dt>بعد الاكتمال</dt><dd>تبقى ترويسات السنوات وتنظّم القائمة الطويلة.</dd></dl><p class="pro">+ أوضح ما يكتمل وما لم يكتمل، ويطابق أسلوب التحميل في النظام.</p><p class="con">− يضيف ترويسات للقائمة، أي تغيير صغير في شكل النتائج بعد الاكتمال أيضاً.</p>`,
+c:`<h2>ج. الموردون تباعاً</h2><p>يُحمَّل كل مورد على حدة، الأصغر أولاً، وفوق القائمة رقاقة لكل مورد تمتلئ حين يكتمل، وتُلوَّن بالكحلي إن كان فيه نتيجة.</p><dl><dt>أثناء التحميل</dt><dd>«اكتمل 12 من 19 مورداً»، والمورد (أ) الكبير يصل في الآخر.</dd><dt>بعد الاكتمال</dt><dd>تختفي الرقاقات.</dd></dl><p class="pro">+ يعرف المستخدم بالضبط أي الموردين بُحث فيهم.</p><p class="con">− 19 طلباً بدل 6، والمورد الذي يحمل أكثر الحركات يكتمل في الآخر. وعلى الجوال تشغل الرقاقات سطرين.</p>`
+};
+
+let opt="a",t=0,timer=null;
+const $=id=>document.getElementById(id);
+const put=(el,h)=>{if(el._h!==h){el._h=h;el.innerHTML=h}};
+function render(){
+  const q=$("qin").value.trim();$("qshow").textContent=q||"…";
+  $("clock").textContent=t.toFixed(1)+" ث";
+  const list=$("list"),st=$("st"),bar=$("bar"),chips=$("chips");
+  bar.hidden=opt==="c";chips.hidden=opt!=="c";
+  if(t===0&&!timer){st.textContent="اضغط «شغّل المحاكاة»: يبدأ أول بحث في الجلسة.";put(list,"");$("barf").style.width="0";put(chips,"");return}
+  if(opt==="c"){
+    const done=SUP.filter(s=>supT[s.id]<=t);
+    const have=new Set(done.map(s=>s.id));
+    const hits=entries.filter(e=>have.has(e.sup)&&match(e,q)).sort((a,b)=>b.date.localeCompare(a.date));
+    const hitSup=new Set(hits.map(e=>e.sup));
+    put(chips,supOrder.map(s=>`<span class="${hitSup.has(s.id)?"hit":have.has(s.id)?"ok":""}">${s.name.replace("المورد ","")}</span>`).join(""));
+    const full=done.length===SUP.length;
+    if(full)chips.hidden=true;
+    st.innerHTML=full?`<b>${fmt(hits.length)}</b> حركة`:`اكتمل <b>${done.length}</b> من <b>19</b> مورداً · <b>${fmt(hits.length)}</b> نتيجة حتى الآن`;
+    put(list,hits.slice(0,40).map(e=>row(e,q)).join("")||`<p class="empty">${done.length?`لا نتائج في ${done.length} من 19 مورداً، والبحث مستمر.`:"جارٍ تحميل أول مورد…"}</p>`);
+    return;
+  }
+  const k=Math.min(nCh,Math.floor((t-T0)/STEP)+1>0?Math.floor((t-T0)/STEP)+1:0);
+  const loaded=Math.min(TOTAL,k*CH),full=loaded>=TOTAL;
+  const part=byDate.slice(0,loaded),hits=part.filter(e=>match(e,q));
+  $("barf").style.width=(loaded/TOTAL*100)+"%";bar.hidden=full||opt==="c";
+  if(!k){st.textContent="جارٍ تحميل أول جزء…";put(list,`<div class="pend">جارٍ تحميل أحدث الحركات…</div>`);return}
+  st.innerHTML=full?`<b>${fmt(hits.length)}</b> حركة`:`بُحث في <b>${fmt(loaded)}</b> من <b>${fmt(TOTAL)}</b> حركة · <b>${fmt(hits.length)}</b> نتيجة حتى الآن`;
+  if(opt==="a"){
+    put(list,hits.slice(0,40).map(e=>row(e,q)).join("")||`<p class="empty">${full?`لا نتائج لـ«${esc(q)}».`:"لا نتائج حتى الآن، والبحث مستمر في الأقدم."}</p>`);
+    return;
+  }
+  const last=part.length?part[part.length-1].y:2026;
+  const years=[...new Set(hits.map(e=>e.y))].sort((a,b)=>b-a);
+  let html="";
+  for(const y of years){const done=full||y>last;const hy=hits.filter(e=>e.y===y);html+=`<div class="grp"><span>${y} · ${fmt(hy.length)} نتيجة</span>${done?"<em>✓ مكتملة</em>":'<em class="w">جارٍ…</em>'}</div>`+hy.slice(0,12).map(e=>row(e,q)).join("")}
+  if(!full)html+=`<div class="pend">${last-1>=2023?`${last===2026?"2025":last} وما قبلها`:"الأقدم"} · جارٍ التحميل</div>`;
+  put(list,html||`<p class="empty">لا نتائج لـ«${esc(q)}».</p>`);
+}
+function stop(){clearInterval(timer);timer=null}
+$("run").onclick=()=>{stop();t=0;timer=setInterval(()=>{t=Math.min(END,+(t+0.1).toFixed(1));render();if(t>=END)stop()},100);render()};
+$("reset").onclick=()=>{stop();t=0;render()};
+$("qin").oninput=render;
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{opt=b.dataset.o;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));$("panel").setAttribute("aria-labelledby",b.id);$("notes").innerHTML=NOTES[opt];render()});
+$("notes").innerHTML=NOTES.a;render();
+}
+</script>

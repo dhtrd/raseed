@@ -23,6 +23,11 @@ test("Ctrl+K: البحث بالبيان يفتح كشف المورد ويبرز 
   await page.keyboard.type("مرتجع بضاعه"); // التاء المربوطة تُطابَق بالهاء
   await expect(options(page)).toHaveCount(1);
   await expect(options(page).first()).toContainText("P10003");
+  // ترويسة السنة (البحث على أجزاء، الخيار ب): مكتملة بعد انتهاء التحميل
+  const year = dlg(page)
+    .locator("p")
+    .filter({ hasText: /^\d{4} · 1 نتيجة/ });
+  await expect(year).toContainText("✓ مكتملة");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/statement\/s1$/);
   await expect(dlg(page)).toBeHidden();
@@ -44,6 +49,11 @@ test("مورد بالاسم، ومبلغ بلا فواصل، والمحذوف ب
   await box(page).fill("999");
   const del = options(page).filter({ hasText: "P10009" });
   await expect(del).toContainText("محذوف");
+  await expect(
+    dlg(page)
+      .locator("p")
+      .filter({ hasText: /^المحذوفة · \d+ نتيجة/ }),
+  ).toContainText("✓ مكتملة");
   await page.screenshot({ path: "test-results/search-1440.png" });
   await del.click();
   await expect(page.getByText(/الحركة المطلوبة محذوفة: تظهر مشطوبة/)).toBeVisible();
